@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>卡牌效果对照（自动生成）</title>
+<style>
+	body { margin: 0; background: #1a1a1a; color: #eee; font: 14px/1.6 "Microsoft YaHei", sans-serif; }
+	h1 { margin: 18px 20px 6px; font-size: 20px; color: #ffd700; }
+	.sub { margin: 0 20px 14px; color: #888; font-size: 12px; }
+	.note { margin: 0 20px 16px; padding: 10px 14px; background: #2a2a2a; border-left: 4px solid #ffd700; font-size: 13px; }
+	.bar { margin: 0 20px 16px; }
+	.bar button { background: #333; color: #ccc; border: 1px solid #555; padding: 5px 12px; margin-right: 6px;
+		border-radius: 4px; cursor: pointer; font-size: 13px; }
+	.bar button.on { background: #ffd700; color: #222; border-color: #ffd700; font-weight: bold; }
+	table { border-collapse: collapse; margin: 0 20px 40px; }
+	tr.top td { vertical-align: top; padding: 14px; border-bottom: 2px solid #444; }
+	.card { text-align: center; }
+	.card img { width: 200px; display: block; border: 1px solid #555; border-radius: 4px; }
+	.card .cap { margin-top: 6px; font-size: 12px; color: #aaa; }
+	.card .noimg { width: 200px; height: 260px; line-height: 260px; border: 1px dashed #666;
+		color: #888; font-size: 12px; }
+	.meta { width: 210px; }
+	.meta .id { color: #888; font-size: 12px; }
+	.meta .name { font-size: 17px; font-weight: bold; color: #fff; margin: 2px 0 6px; }
+	.actor { display: inline-block; padding: 1px 8px; border-radius: 3px; font-size: 12px; background: #444; }
+	.actor[data-a="英国"] { background: #2d5a8a; }
+	.actor[data-a="法国"] { background: #5a2d5a; }
+	.actor[data-a="德国"] { background: #4a4a55; }
+	.actor[data-a="日本"] { background: #8a2d2d; }
+	.actor[data-a="苏联"] { background: #b22222; }
+	.actor[data-a="意大利"] { background: #6b21a8; }
+	.actor[data-a="美国"] { background: #1e3a5f; }
+	.text { color: #bbb; font-size: 13px; margin: 8px 0; }
+	.trig { display: inline-block; background: #3a3a20; border: 1px solid #6a6a30;
+		color: #dd8; font-size: 11px; padding: 1px 7px; border-radius: 3px; margin: 6px 0; }
+	.impl { background: #242424; border: 1px solid #444; border-radius: 4px; padding: 8px 10px; font-size: 13px; }
+	.impl .no { color: #ff6b6b; font-weight: bold; }
+	.impl b { color: #7ec97e; }
+	.impl .k { color: #ffd700; }
+	.impl .sub2 { color: #999; font-size: 12px; }
+	details { margin-top: 6px; }
+	summary { cursor: pointer; color: #888; font-size: 12px; }
+	pre { background: #151515; border: 1px solid #333; padding: 8px; font-size: 11px;
+		overflow-x: auto; color: #9cf; max-width: 380px; }
+	#err { margin: 20px; padding: 14px; background: #4a1a1a; border-left: 4px solid #f44; display: none; }
+	#err pre { color: #faa; max-width: none; }
+	/* 【2026-10-28】卡牌 id 过滤栏 */
+	.idbar { margin: 10px 0 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+	.idbar label { font-size: 12px; color: #888; }
+	.idbar input { background: #1e1e1e; border: 1px solid #444; color: #ddd;
+		border-radius: 4px; padding: 5px 8px; font-size: 13px; width: 340px; }
+	.idbar input:focus { outline: none; border-color: #7ec97e; }
+	.idbar #idcount { font-size: 12px; color: #999; }
+	.idbar button { background: #2a2a2a; border: 1px solid #444; color: #ccc;
+		border-radius: 4px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+	.idbar button:hover { background: #333; }
+</style>
+</head>
+<body>
+
+<h1>卡牌效果对照</h1>
+<div class="sub">
+	本页面<strong>实时读取</strong> <code>cards.js</code>（卡面数据）与
+	<code>rules.js</code>（效果配置 <code>EVENT_EFFECTS</code>）生成，
+	<strong>不会有手写内容与代码脱节</strong>。改动代码后刷新本页即可。
+</div>
+<div class="note">
+	左：卡图（看右上角图标确认类型）　右：从配置自动生成的当前实现<br>
+	<span class="k">黄色</span>=地区/参数，<b style="color:#7ec97e">绿色</b>=操作。红色表示尚未实现。
+</div>
+<!--
+	【2026-10-28】卡牌 id 过滤栏。
+	刻意放在 #bar 【外面】：#bar 每次点国家/类型按钮都会 innerHTML 重建，
+	输入框放进去会导致输入被清空、焦点丢失。
+-->
+<div class="idbar">
+	<label for="idfilter">卡牌 id</label>
+	<input id="idfilter" type="text" autocomplete="off" spellcheck="false"
+		placeholder="输入 id 过滤，支持多个：逗号 / 空格分隔，如 16804 15254 15405">
+	<span id="idcount"></span>
+	<button id="idclear" type="button">清除</button>
+</div>
+<div class="bar" id="bar"></div>
+<div id="err"><strong>加载失败</strong><pre id="errmsg"></pre></div>
+<table id="tbl"></table>
+
+<script>
+/*
+ * 在浏览器里加载 CommonJS 模块（data.js / cards.js / rules.js）。
+ *
+ * 为什么这么做：这三个文件都是给 Node 用的（require + module.exports），
+ * 浏览器不认识。但它们都是纯逻辑、不依赖 Node 专有 API，
+ * 所以补一个 require/module 的 shim 就能直接跑。
+ *
+ * 这样页面就能读到【真实的】EVENT_EFFECTS 配置，
+ * 而不是维护一份手写副本（手写副本必然会和代码脱节）。
+ */
+const MODULES = {}
+
+/*
+ * Node 内置模块的浏览器占位。
+ *
+ * 【2026-10-26】rules.js 顶部有 `const zlib = require('zlib')`（存档编解码用，
+ * 见 deflateSave / inflateSave 两处）。本页只读 EVENT_EFFECTS 配置、
+ * 从不调用存档压缩，但 require 必须能返回东西 —— 否则整页加载失败：
+ *   Error: 模块未加载: zlib
+ *
+ * 占位故意【抛错而不是返回 undefined】：真被调用时立刻报清楚，
+ * 而不是悄悄算出 undefined 让人以为"页面正常但数据不对"。
+ */
+const NODE_STUBS = {
+	zlib: {
+		deflateSync() { throw new Error('本预览页不支持存档压缩（zlib）') },
+		inflateSync() { throw new Error('本预览页不支持存档解压（zlib）') },
+	},
+	buffer: {
+		Buffer: {
+			from() { throw new Error('本预览页不支持 Buffer') },
+		},
+	},
+}
+
+/* 【2026-11-27】模块名 → 所在目录（'' 或 'prelude/'），用于解析相对 require */
+function dirOf(name) {
+	const i = name.lastIndexOf('/')
+	return i < 0 ? '' : name.slice(0, i + 1)
+}
+
+/* 【2026-11-27】把 ./ ../ 按"当前模块目录"归一化成 MODULES 的 key：
+ *   rules.js 里的 './prelude/index.js' → 'prelude/index.js'
+ *   prelude/view.js 里的 '../cards.js' → 'cards.js'
+ * 旧的 raw.replace(/^\.\//, '') 只去掉了开头的 './'，不认 '..' 也不认目录。 */
+function resolveRel(dir, raw) {
+	const out = []
+	for (const seg of (dir + raw).split('/')) {
+		if (!seg || seg === '.') continue
+		if (seg === '..') out.pop()
+		else out.push(seg)
+	}
+	return out.join('/')
+}
+
+function runModule(name, code) {
+	const module = { exports: {} }
+	const dir = dirOf(name)
+	const require = (p) => {
+		const raw = String(p)
+		/* Node 内置模块优先走占位，否则会被当成"未加载的本地文件" */
+		if (NODE_STUBS[raw]) return NODE_STUBS[raw]
+		const key = raw.startsWith('.') ? resolveRel(dir, raw) : raw
+		if (!MODULES[key]) throw new Error('模块未加载: ' + p)
+		return MODULES[key]
+	}
+	const fn = new Function('module', 'exports', 'require', code)
+	fn(module, module.exports, require)
+	MODULES[name] = module.exports
+	return module.exports
+}
+
+/* 【2026-11-27】加载顺序 = 依赖顺序：被 require 的必须先加载。
+ * rules.js 顶部 require('./prelude/index.js')，index.js 又 require prelude 下的
+ * state/view/engine/cards，view.js 还 require('../cards.js') —— 漏一个整页就报「模块未加载」。 */
+const PRELOAD = [
+	'data.js',
+	'cards.js',
+	'prelude/state.js',
+	'prelude/cards.js',
+	'prelude/engine.js',
+	'prelude/view.js',
+	'prelude/index.js',
+	'rules.js',
+]
+
+async function loadAll() {
+	for (const name of PRELOAD) {
+		const res = await fetch(name, { cache: 'no-store' })
+		if (!res.ok) throw new Error('无法读取 ' + name + '（HTTP ' + res.status + '）')
+		runModule(name, await res.text())
+	}
+	return {
+		DATA: MODULES['data.js'],
+		CARDS: MODULES['cards.js'].CARDS || [],
+		TYPE_INFO: MODULES['cards.js'].CARD_TYPE_INFO || {},
+		I: MODULES['rules.js']._internal,
+	}
+}
+
+/* ---------- 渲染 ---------- */
+
+function esc(s) {
+	return String(s == null ? '' : s)
+		.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+function descOfStep(st, ctx) {
+	const I = ctx.I
+	const nameOf = (id) => ctx.DATA.data.name_of(id)
+	let head = I.event_step_label(st)
+	const bits = []
+
+	if (st.op === 'ongoing') {
+		bits.push('标记 ' + esc(st.flag) + '（保护区：' +
+			(st.spaces || []).map(nameOf).join('、') + '）')
+	} else if (st.spaces && st.spaces.length) {
+		const names = st.spaces.map(id => esc(nameOf(id)) + '(' + id + ')')
+		if (st.pick > 1)
+			bits.push('从 <span class="k">' + names.join(' / ') +
+				'</span> 中选 <b>' + st.pick + '</b> 个，各执行一次')
+		else
+			bits.push('<span class="k">' + names.join(' / ') + '</span>' +
+				(names.length > 1 ? '　玩家选一' : ''))
+	} else {
+		bits.push('地区由规则决定（玩家在合法位置中选）')
+	}
+	if (st.grantSupply) bits.push('并授予本回合补给')
+	if (st.useNewPiece) bits.push('用刚创建的那支部队')
+
+	return head + ' ＠ ' + bits.join('，')
+}
+
+/*
+ * 【2026-10-17】命令式实现说明表【已迁到 rules.js 的 _internal.CMD_IMPL】。
+ * 预览页运行时从 ctx.I.CMD_IMPL 读取（见下方 render()），不再在手写 HTML 里
+ * 维护副本，从根上避免"命令式卡已实现、预览页却误显示尚未实现"的脱节。
+ * 新增命令式卡只需在 rules.js 的实现处登记一行，刷新本页即同步。
+ */
+
+/* 命令式特殊卡：用说明表渲染，而非尝试读 card_effect_of 的 steps */
+function specialHtml(c, info, ctx) {
+	const eff = ctx.I.card_effect_of(String(c.id))
+	const actor = eff ? eff.actor : (c.nation || '')
+	const trig = ctx.I.CARD_TRIGGERS[String(c.id)]
+	return '<td class="meta">' +
+		'<div class="id">' + esc(c.id) + '　' + esc(c.deck) + '　类型 ' + esc(c.type) + '</div>' +
+		'<div class="name">' + esc(c.name) +
+			(actor ? ' <span class="actor" data-a="' + esc(actor) + '">' + esc(actor) + '</span>' : '') +
+		'</div>' +
+		'<div class="text">' + esc(c.text) + '</div>' +
+		(trig ? trigChip(trig, ctx) : '') +
+		'<div class="impl"><span style="color:#7ec97e">已接入（命令式卡）</span>　' +
+			'<span class="k">' + esc(info.kind) + '</span></div>' +
+		'<div class="impl"><span class="sub2">' + esc(info.desc) + '</span></div>' +
+		'</td>'
+}
+
+function implHtml(eff, ctx) {
+	if (!eff) return '<span class="no">（尚未实现）</span>'
+
+	const lines = []
+	if (eff.cost && eff.cost.discard)
+		lines.push('<span class="sub2">代价：弃置 ' + eff.cost.discard + ' 张手牌</span>')
+
+	if (eff.choice) {
+		eff.choice.forEach((steps, i) => {
+			const inner = steps.map(s => descOfStep(s, ctx)).join('　→　')
+			lines.push('<b>' + (i + 1) + '.</b> ' + inner)
+		})
+		lines.push('<span class="sub2">（以上 ' + eff.choice.length + ' 项，玩家选一项）</span>')
+	} else {
+		(eff.steps || []).forEach((s, i) => {
+			const pfx = (eff.steps.length > 1) ? '<b>' + (i + 1) + '.</b> ' : ''
+			lines.push(pfx + descOfStep(s, ctx))
+		})
+	}
+	return lines.join('<br>')
+}
+
+/* 类型中文标签（卡面 type 是大写英文，如 RESPONSE） */
+const TYPE_LABEL = { EVENT: '事件', EFFECT: '增强', RESPONSE: '响应', STATUS: '状态', ECON: '经济战', BASIC: '基本', PRELUDE: '前奏', ARMAMENT: '军备' }
+
+function trigChip(trig, ctx) {
+	if (!trig) return ''
+	const parts = ['时点：' + (trig.on || '?')]
+	if (trig.kind && trig.kind !== 'any') parts.push('类型 ' + trig.kind)
+	if (trig.phase) parts.push(ctx.I.phase_zh(trig.phase))
+	return '<div class="trig">' + esc(parts.join(' / ')) + '</div>'
+}
+
+/* 响应卡：读取 RESPONSE_EFFECTS（触发 on / actor）与 RESPONSE_EFFECT_IMPL（是否已接入效果） */
+function responseHtml(c, ctx) {
+	const re = ctx.I.RESPONSE_EFFECTS[String(c.id)]
+	const impl = ctx.I.RESPONSE_EFFECT_IMPL[String(c.id)]
+	const trig = ctx.I.CARD_TRIGGERS[String(c.id)]
+	const isPre = ctx.I.RESPONSE_PRE_CANCEL && ctx.I.RESPONSE_PRE_CANCEL.has(String(c.id))
+	const actor = re ? re.actor : (c.nation || '')
+	const implStatus = (typeof impl === 'function')
+		? '<span style="color:#7ec97e">效果已接入（RESPONSE_EFFECT_IMPL）</span>'
+		: '<span class="no">效果尚未接入（effect: null）</span>'
+	const trigType = re && re.trigger ? (re.trigger.on || '?') : (trig ? trig.on : '?')
+	return '<td class="meta">' +
+		'<div class="id">' + esc(c.id) + '　' + esc(c.deck) + '　类型 ' + esc(c.type) + '</div>' +
+		'<div class="name">' + esc(c.name) +
+			(actor ? ' <span class="actor" data-a="' + esc(actor) + '">' + esc(actor) + '</span>' : '') +
+		'</div>' +
+		'<div class="text">' + esc(c.text) + '</div>' +
+		'<div class="trig">响应触发：' + esc(trigType) +
+			(isPre ? '（拦截类：生效前可令其无效）' : '（事后类：事件发生后结算）') + '</div>' +
+		'<div class="impl">' + implStatus + '</div>' +
+		(re ? '<details><summary>RESPONSE_EFFECTS 原文</summary><pre>' +
+			esc(JSON.stringify(re, null, 1)) + '</pre></details>' : '') +
+		'</td>'
+}
+
+/*
+ * 经济战卡（2026-09-26）：读 ECON_CARDS 配置表。
+ *
+ * 【为什么单独一支】ECON 用独立的 ECON_CARDS 配置，
+ * 不走 card_effect_of()（那个只认 EVENT / ECHO）。
+ * 不单独处理的话，已实现的 ECON 会显示成红色"尚未实现"，与代码脱节。
+ */
+function econHtml(c, ctx) {
+	const cfg = ctx.I.econ_config_of(String(c.id))
+	const trig = ctx.I.CARD_TRIGGERS[String(c.id)]
+
+	let impl
+	if (!cfg) {
+		impl = '<span class="no">效果尚未实现（ECON_CARDS 无此卡）</span>'
+	} else {
+		const bits = ['<span style="color:#7ec97e">效果已接入（ECON_CARDS）</span>',
+			'标签 [' + esc(cfg.tag) + ']']
+		if (cfg.targets)
+			bits.push('打出方选目标：' + cfg.targets.map(esc).join(' / '))
+		if (cfg.chain) {
+			const sp = cfg.space != null
+				? ctx.DATA.data.name_of(cfg.space) : '?'
+			bits.push('受击方依次选择：' + cfg.chain.map(esc).join(' → ') +
+				'（地区：' + esc(sp) + '）')
+		}
+		impl = bits.join('　')
+	}
+	return '<td class="meta">' +
+		'<div class="id">' + esc(c.id) + '　' + esc(c.deck) +
+			'　类型 ' + esc(c.type) + '</div>' +
+		'<div class="name">' + esc(c.name) +
+			' <span class="actor" data-a="' + esc(c.nation || '') + '">' +
+				esc(c.nation || '') + '</span></div>' +
+		'<div class="text">' + esc(c.text) + '</div>' +
+		(trig ? trigChip(trig, ctx) : '') +
+		'<div class="impl">' + impl + '</div>' +
+		(cfg ? '<details><summary>ECON_CARDS 原文</summary><pre>' +
+			esc(JSON.stringify(cfg, null, 1)) + '</pre></details>' : '') +
+		'</td>'
+}
+
+/*
+ * 状态卡（2026-09-26）：读 STATUS_EFFECTS 配置表。
+ */
+function statusHtml(c, ctx) {
+	const cfg = ctx.I.status_config_of(String(c.id))
+	const trig = ctx.I.CARD_TRIGGERS[String(c.id)]
+
+	let impl
+	if (!cfg) {
+		impl = '<span class="no">效果尚未实现（STATUS_EFFECTS 无此卡）</span>'
+	} else {
+		const bits = ['<span style="color:#7ec97e">效果已接入（STATUS_EFFECTS）</span>']
+		if (cfg.ongoing) {
+			bits.push('持续：' + esc(cfg.ongoing.desc || cfg.ongoing.kind))
+			if (cfg.ongoing.kind === 'supply_point_and_markers')
+				bits.push('（地图改动，永久）')
+			else if (cfg.ongoing.kind === 'always_supplied' ||
+				cfg.ongoing.kind === 'free_french' ||
+				cfg.ongoing.kind === 'suppress_enemy_status')
+				bits.push('（光环，随卡）')
+		}
+		if (cfg.trigger) {
+			const t = cfg.trigger
+			const win = { play_start: '出牌阶段开始时', after_naval: '发起海战后',
+				build_army: '建设陆军时', after_ally_battle: '英/美发起战斗后' }[t.window] || t.window
+			bits.push('触发窗口：' + win)
+			if (t.once_per_turn) bits.push('（一回合一次）')
+			if (t.cost) {
+				const costBits = []
+				if (t.cost.skip_play) costBits.push('跳过出牌阶段')
+				if (t.cost.discard) costBits.push('弃 ' + t.cost.discard + ' 张')
+				if (t.cost.forgo_build_army) costBits.push('放弃建设陆军')
+				if (t.cost.lose_score) costBits.push('失 ' + t.cost.lose_score + ' 分')
+				if (costBits.length) bits.push('代价：' + costBits.join(' + '))
+			}
+			bits.push('效果：' + esc(t.desc || (t.effect && t.effect.kind) || '?'))
+		}
+		if (cfg.auto) {
+			bits.push('阶段自动：' + esc(cfg.auto.desc || cfg.auto.kind))
+		}
+		impl = bits.join('　')
+	}
+	return '<td class="meta">' +
+		'<div class="id">' + esc(c.id) + '　' + esc(c.deck) +
+			'　类型 ' + esc(c.type) + '</div>' +
+		'<div class="name">' + esc(c.name) +
+			' <span class="actor" data-a="' + esc(c.nation || '') + '">' +
+				esc(c.nation || '') + '</span></div>' +
+		'<div class="text">' + esc(c.text) + '</div>' +
+		(trig ? trigChip(trig, ctx) : '') +
+		'<div class="impl">' + impl + '</div>' +
+		(cfg ? '<details><summary>STATUS_EFFECTS 原文</summary><pre>' +
+			esc(JSON.stringify(cfg, null, 1)) + '</pre></details>' : '') +
+		'</td>'
+}
+
+/*
+ * 【2026-10-28】卡牌 id 过滤。
+ *
+ * 用法：
+ *   · 单个 id：16804
+ *   · 前缀/包含：168 -> 16800~16899
+ *   · 多个：用逗号 / 空格 / 顿号分隔，任一命中即可（并集）
+ * 空串 = 不过滤。
+ */
+function parseIdQuery(q) {
+	return String(q || '').split(/[,，、\s]+/).filter(Boolean)
+}
+
+function idMatch(c, q) {
+	const parts = parseIdQuery(q)
+	if (!parts.length) return true
+	const idStr = String(c.id)
+	return parts.some(p => idStr.indexOf(p) >= 0)
+}
+
+/* 当前筛选状态：国家/类型由 buildBar 维护，id 关键字由输入框维护 */
+const CUR = { nation: '德国', type: 'ALL', q: '' }
+
+function render(ctx, nation, type, q) {
+	if (nation !== undefined) CUR.nation = nation
+	if (type !== undefined) CUR.type = type
+	if (q !== undefined) CUR.q = q
+	const tbl = document.getElementById('tbl')
+	const list = ctx.CARDS
+		.filter(c => (CUR.nation === 'ALL' || c.nation === CUR.nation) &&
+			(CUR.type === 'ALL' || c.type === CUR.type) &&
+			idMatch(c, CUR.q))
+		.sort((a, b) => String(a.id).localeCompare(String(b.id)))
+
+	const cnt = document.getElementById('idcount')
+	if (cnt) {
+		cnt.textContent = parseIdQuery(CUR.q).length
+			? ('命中 ' + list.length + ' 张（共 ' + ctx.CARDS.length + '）')
+			: ('共 ' + ctx.CARDS.length + ' 张')
+	}
+
+	tbl.innerHTML = list.map(c => {
+		/*
+		 * 【坑】cards.js 的 img 是【裸文件名】（如 sheet153_r2_c0.png）——
+		 * gen_module_cards.js 第 73 行用 replace(/^.*\//, "") 剥掉了目录前缀，
+		 * 图片实际放在模块的 cards/ 子目录里。
+		 * 所以引用时必须补上 "cards/"，与 play.js 的 card_image_url() 一致。
+		 * 直接写 src="c.img" 会得到 404。
+		 */
+		const imgUrl = c.img ? ('cards/' + c.img) : null
+		const cardCell = '<td class="card">' +
+			(imgUrl ? '<img src="' + esc(imgUrl) + '">' : '<div class="noimg">（无图）</div>') +
+			'<div class="cap">' + esc(c.id) + '</div></td>'
+
+		let metaCell
+		if (c.type === 'RESPONSE') {
+			metaCell = responseHtml(c, ctx)
+		} else if (c.type === 'ECON') {
+			metaCell = econHtml(c, ctx)   /* 2026-09-26：独立配置表，不走 card_effect_of */
+		} else if (c.type === 'STATUS') {
+			metaCell = statusHtml(c, ctx)  /* 2026-09-26：状态卡独立配置表 */
+		} else {
+			/*
+			 * 命令式特殊卡（高速公路 / us_replay / delegate / script 等）：
+			 * 效果不在 EVENT_EFFECTS[id].steps 声明式里，而在独立 action/状态机里，
+			 * card_effect_of 读不到。改读 rules.js 下发的 _internal.CMD_IMPL，
+			 * 命中即走说明表渲染（绿色“已接入（命令式）”）——与实现同源、自动同步。
+			 */
+			const cmdTbl = ctx.I.CMD_IMPL || {}
+			const spInfo = cmdTbl[String(c.id)]
+			if (spInfo) {
+				metaCell = specialHtml(c, spInfo, ctx)
+			} else {
+			/*
+			 * 用【统一入口】card_effect_of()：
+			 * 事件卡(EVENT)与增强卡(ECHO)共用一套配置结构，
+			 * 分开取会让增强卡显示成"尚未实现"。
+			 */
+			const eff = ctx.I.card_effect_of(String(c.id))
+			const trig = ctx.I.CARD_TRIGGERS[String(c.id)]
+			/* 国家徽章：优先取效果配置的 actor；德国卡未实现配置时回退到 c.nation */
+			const actor = eff ? eff.actor : (c.nation || '')
+			metaCell = '<td class="meta">' +
+				'<div class="id">' + esc(c.id) + '　' + esc(c.deck) + '</div>' +
+				'<div class="name">' + esc(c.name) +
+					(actor ? ' <span class="actor" data-a="' + esc(actor) + '">' + esc(actor) + '</span>' : '') +
+				'</div>' +
+				'<div class="text">' + esc(c.text) + '</div>' +
+				(trig ? trigChip(trig, ctx) : '') +
+				'<div class="impl">' + implHtml(eff, ctx) + '</div>' +
+				(eff ? '<details><summary>配置原文</summary><pre>' +
+					esc(JSON.stringify(eff, null, 1)) + '</pre></details>' : '') +
+				'</td>'
+			}
+		}
+		return '<tr class="top">' + cardCell + metaCell + '</tr>'
+	}).join('')
+}
+
+function buildBar(ctx, curNation, curType) {
+	const bar = document.getElementById('bar')
+
+	/* 第一排：国家筛选（按 CSV 的 nation 字段自动收集） */
+	const nationOrder = []
+	const nationCounts = {}
+	ctx.CARDS.forEach(c => {
+		if (nationOrder.indexOf(c.nation) < 0) nationOrder.push(c.nation)
+		nationCounts[c.nation] = (nationCounts[c.nation] || 0) + 1
+	})
+
+	/* 第二排：类型筛选，计数按当前国家过滤后的卡 */
+	const filtered = ctx.CARDS.filter(c => curNation === 'ALL' || c.nation === curNation)
+	const typeCounts = {}
+	filtered.forEach(c => { typeCounts[c.type] = (typeCounts[c.type] || 0) + 1 })
+	/* 固定顺序：事件 / 增强 / 响应，其余按字母排，最后全部 */
+	const fixed = ['EVENT', 'EFFECT', 'RESPONSE']
+	const types = fixed.concat(
+		Object.keys(typeCounts).filter(t => fixed.indexOf(t) < 0).sort())
+	types.push('ALL')
+
+	let html = ''
+	html += nationOrder.map(n =>
+		'<button data-n="' + esc(n) + '"' + (n === curNation ? ' class="on"' : '') + '>' +
+		esc(n) + ' (' + (nationCounts[n] || 0) + ')</button>').join('')
+	html += '<button data-n="ALL"' + (curNation === 'ALL' ? ' class="on"' : '') + '>全部 (' +
+		ctx.CARDS.length + ')</button>'
+	html += '<span style="display:inline-block;width:16px"></span>'
+	html += types.map(t => {
+		const label = (t === 'ALL') ? '全部' :
+			(t + '　' + (TYPE_LABEL[t] || '') + ' (' + (typeCounts[t] || 0) + ')')
+		return '<button data-t="' + esc(t) + '"' +
+			(t === curType ? ' class="on"' : '') + '>' + esc(label.trim()) + '</button>'
+	}).join('')
+	bar.innerHTML = html
+
+	bar.querySelectorAll('button[data-n]').forEach(b => {
+		b.onclick = () => {
+			buildBar(ctx, b.dataset.n, curType)
+			render(ctx, b.dataset.n, curType)
+		}
+	})
+	bar.querySelectorAll('button[data-t]').forEach(b => {
+		b.onclick = () => {
+			buildBar(ctx, curNation, b.dataset.t)
+			render(ctx, curNation, b.dataset.t)
+		}
+	})
+}
+
+loadAll().then(ctx => {
+	/*
+	 * 默认 Tab：跟着本次开发重点走。
+	 * 历史：RESPONSE -> STATUS（核验）-> ECON -> 德国卡组核验（2026-09-27，国家+类型双筛选）。
+	 */
+	buildBar(ctx, CUR.nation, CUR.type)
+	render(ctx, CUR.nation, CUR.type)
+
+	/*
+	 * 【2026-10-28】id 过滤栏的事件绑定。
+	 * 只绑一次：它在 #bar 之外，buildBar 重建 bar 不会动到它，
+	 * 所以输入内容与焦点都能保持。
+	 */
+	const inp = document.getElementById('idfilter')
+	const rerun = () => render(ctx, CUR.nation, CUR.type, inp.value.trim())
+	inp.addEventListener('input', rerun)
+	document.getElementById('idclear').onclick = () => {
+		inp.value = ''
+		rerun()
+		inp.focus()
+	}
+}).catch(e => {
+	document.getElementById('err').style.display = 'block'
+	document.getElementById('errmsg').textContent = (e && e.stack) || String(e)
+})
+</script>
+
+</body>
+</html>
